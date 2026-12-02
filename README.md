@@ -30,5 +30,5 @@ It provides cost breakdowns, budget-friendly recommendations, and suggests subsc
 1. **Clone the Repository:**
 
 ```bash
-git clone https://github.com/ZeeshanArif19/AI-subscription-chatbot.git
+git clone https://github.com/v6vc5k75xj-ui/AI-subscription-chatbot.git
 cd AI-subscription-chatbot
