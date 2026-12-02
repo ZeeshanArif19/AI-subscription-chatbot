@@ -1,12 +1,19 @@
 from flask import Flask, request, jsonify, render_template
 import csv
 import re
-from google.generativeai import configure, GenerativeModel
+import os
+import time
+from dotenv import load_dotenv
+from google import genai
+from google.genai import errors
+
+load_dotenv()
 
 # --- Configuration ---
 app = Flask(__name__)
-configure(api_key="AIzaSyC-NCBIh7ittFFFocHb5bpGNy41nxNkL_Q")  # Replace with your actual Gemini API key
-model = GenerativeModel(model_name="models/gemini-1.5-flash-latest")
+
+# Automatically reads GEMINI_API_KEY from your .env file
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 # --- Helper: Parse CSV to dictionary ---
 def parse_csv(file_stream):
@@ -126,15 +133,36 @@ def analyze():
     else:
         prompt = create_recommendation_prompt(user_query)
 
-    try:
-        chat = model.start_chat(history=[])
-        response = chat.send_message(prompt)
-        reply = response.text
-    except Exception as e:
-        return jsonify({"error": f"Failed to communicate with Gemini API: {str(e)}"}), 500
+    # Primary: gemini-4-hydrogen | Fallback: gemini-3.5-flash-lite
+    models_to_try = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+    reply = None
+
+    for model_name in models_to_try:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                )
+                reply = response.text
+                break
+            except errors.APIError as e:
+                if e.code in (503, 429) and attempt == 0:
+                    time.sleep(2)
+                    continue
+                break
+            except Exception as e:
+                return jsonify({"error": f"Failed to communicate with Gemini API: {str(e)}"}), 500
+        if reply:
+            break
+
+    if not reply:
+        return jsonify({
+            "error": "Both Gemini 4 Hydrogen and Gemini 3.5 Flash-Lite are temporarily busy. Please try again in a few seconds."
+        }), 503
 
     return jsonify({"response": reply})
 
 # --- Run app ---
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=5001)
